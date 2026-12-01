@@ -202,8 +202,7 @@ def update_delivery_status(request_id):
     allowed_statuses = [
         "Assigned",
         "Picked Up",
-        "In Transit",
-        "Delivered"
+        "In Transit"
     ]
 
     if new_status not in allowed_statuses:
@@ -239,3 +238,4 @@ def update_delivery_status(request_id):
             "success": False,
             "message": str(e)
         }), 500
+
