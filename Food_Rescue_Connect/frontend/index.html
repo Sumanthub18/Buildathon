@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Food Rescue Connect</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand">
+      <img src="assets/logo.svg" alt="Food Rescue Connect Logo" class="logo" />
+      <span>Food Rescue Connect</span>
+    </div>
+    <span id="api-status" class="badge">Checking API...</span>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <h1>Rescue Surplus Food. Nourish Communities.</h1>
+      <p>Coordinate surplus donations, recipient requests, smart matching, and volunteer deliveries in real time.</p>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <h2>Post a Food Donation</h2>
+        <form id="donation-form">
+          <input type="text" name="donor_name" placeholder="Donor Name (e.g., Green Bistro)" required />
+          <input type="text" name="food_name" placeholder="Food Item (e.g., Veggie Pasta)" required />
+          <div class="row">
+            <input type="number" name="quantity" placeholder="Quantity" min="1" step="0.5" required />
+            <select name="unit">
+              <option value="meals">meals</option>
+              <option value="kg">kg</option>
+              <option value="boxes">boxes</option>
+            </select>
+          </div>
+          <input type="text" name="location" placeholder="Pickup Location" required />
+          <input type="number" name="hours_until_expiry" placeholder="Hours Until Expiry" value="4" min="1" required />
+          <button type="submit">Submit Donation</button>
+        </form>
+        <ul id="donations-list" class="item-list"></ul>
+      </section>
+
+      <section class="card">
+        <h2>Request Food Support</h2>
+        <form id="request-form">
+          <input type="text" name="recipient_name" placeholder="Shelter / Organization" required />
+          <input type="number" name="quantity" placeholder="Meals Needed" min="1" step="0.5" required />
+          <input type="text" name="location" placeholder="Drop-off Location" required />
+          <select name="urgency">
+            <option value="normal">Normal Urgency</option>
+            <option value="high">High Urgency</option>
+          </select>
+          <button type="submit">Submit Request</button>
+        </form>
+        <ul id="requests-list" class="item-list"></ul>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Smart Matches</h2>
+        <button id="run-matching-btn" type="button">Run Matching</button>
+      </div>
+      <ul id="matches-list" class="item-list"></ul>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
