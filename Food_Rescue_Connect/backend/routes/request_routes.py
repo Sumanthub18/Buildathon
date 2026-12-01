@@ -28,6 +28,17 @@ def create_request():
 
     service = current_app.extensions["donation_service"]
     food_request = service.create_request(payload)
+    if payload.get("donor_user_id"):
+        notif_service = current_app.extensions.get("notification_service")
+        if notif_service:
+            notif_service.try_emit(
+                notif_service.notify_donor_food_request,
+                donor_user_id=payload["donor_user_id"],
+                request_id=food_request["id"],
+                donation_id=payload.get("donation_id"),
+                ngo_name=food_request["recipient_name"],
+                food_name=payload.get("food_name"),
+            )
     return jsonify({"request": food_request}), 201
 
 

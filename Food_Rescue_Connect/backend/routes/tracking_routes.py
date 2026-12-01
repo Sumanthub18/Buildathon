@@ -34,4 +34,13 @@ def update_delivery_status(delivery_id: str):
     if update_error:
         code = 404 if "not found" in update_error.lower() else 400
         return jsonify({"error": update_error}), code
+    if payload.get("recipient_user_ids"):
+        notif_service = current_app.extensions.get("notification_service")
+        if notif_service:
+            notif_service.try_emit(
+                notif_service.notify_delivery_status_changed,
+                status=delivery["status"],
+                recipient_user_ids=payload["recipient_user_ids"],
+                task_id=delivery["id"],
+            )
     return jsonify({"delivery": delivery}), 200

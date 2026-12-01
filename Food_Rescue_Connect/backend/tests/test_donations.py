@@ -5,13 +5,14 @@ import unittest
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app import create_app
+from services.supabase_client import SupabaseClientFactory
 
 
 class TestDonationsAPI(unittest.TestCase):
     """Tests for donation creation, validation, safety checks, and retrieval."""
 
     def setUp(self) -> None:
-        self.app = create_app()
+        self.app = create_app(supabase_factory=SupabaseClientFactory("", ""))
         self.client = self.app.test_client()
 
     def test_create_safe_donation(self) -> None:

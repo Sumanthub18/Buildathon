@@ -28,6 +28,17 @@ def create_donation():
 
     service = current_app.extensions["donation_service"]
     donation = service.create_donation(payload)
+    if donation["safety"]["is_safe"]:
+        notif_service = current_app.extensions.get("notification_service")
+        if notif_service:
+            notif_service.try_emit(
+                notif_service.notify_ngos_new_donation,
+                food_name=donation["food_name"],
+                donation_id=donation["id"],
+                dietary_category=payload.get("dietary_category"),
+                ngo_user_ids=payload.get("ngo_user_ids"),
+                location=donation["location"],
+            )
     status_code = 201 if donation["safety"]["is_safe"] else 422
     return jsonify({"donation": donation}), status_code
 

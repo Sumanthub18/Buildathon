@@ -38,4 +38,14 @@ def assign_volunteer():
     )
     if assign_error:
         return jsonify({"error": assign_error}), 404
+    if payload.get("volunteer_user_id"):
+        notif_service = current_app.extensions.get("notification_service")
+        if notif_service:
+            notif_service.try_emit(
+                notif_service.notify_volunteer_task_assigned,
+                volunteer_user_id=payload["volunteer_user_id"],
+                task_id=delivery["id"],
+                pickup_address=delivery["pickup_location"],
+                dropoff_address=delivery["dropoff_location"],
+            )
     return jsonify({"delivery": delivery}), 201
