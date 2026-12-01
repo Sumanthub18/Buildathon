@@ -1,5 +1,6 @@
 
 import { motion } from 'motion/react'
+import { Link } from 'react-router-dom'
 import {
   Heart,
   Utensils,
@@ -10,10 +11,16 @@ import {
 } from 'lucide-react'
 
 function Welcome() {
+  const roles = [
+    { name: 'Donor', icon: <Utensils size={35} />, path: '/signup' },
+    { name: 'NGO', icon: <Heart size={35} />, path: '/signup' },
+    { name: 'Volunteer', icon: <Truck size={35} />, path: '/signup' },
+    { name: 'Admin', icon: <Users size={35} />, path: '/login' },
+  ]
+
   return (
     <div className="min-h-screen bg-[#f8faf7] text-gray-800">
 
-      {/* Navigation */}
       <nav className="flex items-center justify-between px-8 py-5 bg-white shadow-sm">
         <h1 className="text-2xl font-bold text-green-800">
           <Leaf className="inline mr-2" />
@@ -23,15 +30,16 @@ function Welcome() {
         <div className="flex gap-8 items-center">
           <a href="#about" className="hover:text-green-700">About</a>
           <a href="#how" className="hover:text-green-700">How it works</a>
-          <a href="#join" className="bg-green-700 text-white px-5 py-2 rounded-lg hover:bg-green-800">
+          <Link to="/signup" className="bg-green-700 text-white px-5 py-2 rounded-lg hover:bg-green-800">
             Join us
-          </a>
+          </Link>
+          <Link to="/login" className="text-green-700 font-semibold">
+            Login
+          </Link>
         </div>
       </nav>
 
-      {/* Hero */}
       <section className="max-w-7xl mx-auto px-8 py-28 grid md:grid-cols-2 gap-12 items-center">
-
         <div>
           <motion.div
             initial={{ opacity: 0, y: 25 }}
@@ -53,9 +61,9 @@ function Welcome() {
               people who need it.
             </p>
 
-            <a href="#join" className="inline-flex items-center gap-2 mt-8 bg-green-700 text-white px-7 py-3 rounded-xl hover:bg-green-800">
+            <Link to="/signup" className="inline-flex items-center gap-2 mt-8 bg-green-700 text-white px-7 py-3 rounded-xl hover:bg-green-800">
               Get Started <ArrowRight size={18} />
-            </a>
+            </Link>
           </motion.div>
         </div>
 
@@ -68,15 +76,12 @@ function Welcome() {
             Share a meal. Share kindness.
           </p>
         </div>
-
       </section>
 
-      {/* About */}
       <section id="about" className="bg-white py-20 px-8 text-center">
         <h2 className="text-3xl font-bold text-green-800">
           Why ShareBite?
         </h2>
-
         <p className="max-w-3xl mx-auto mt-6 text-gray-600 text-lg leading-relaxed">
           Every day, surplus food goes to waste while many people
           struggle to access meals. ShareBite brings donors, NGOs
@@ -85,14 +90,12 @@ function Welcome() {
         </p>
       </section>
 
-      {/* How it works */}
       <section id="how" className="py-20 px-8 text-center">
         <h2 className="text-3xl font-bold text-green-800">
           How It Works
         </h2>
 
         <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto mt-12">
-
           {[
             {
               icon: <Utensils size={42} />,
@@ -118,11 +121,9 @@ function Welcome() {
               <p className="text-gray-600 mt-3">{item.description}</p>
             </div>
           ))}
-
         </div>
       </section>
 
-      {/* Join */}
       <section id="join" className="bg-green-50 py-20 px-8 text-center">
         <h2 className="text-3xl font-bold text-green-900">
           Be Part of the Change
@@ -133,26 +134,23 @@ function Welcome() {
         </p>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-6xl mx-auto mt-12">
-          {[
-            { name: 'Donor', icon: <Utensils size={35} /> },
-            { name: 'NGO', icon: <Heart size={35} /> },
-            { name: 'Volunteer', icon: <Truck size={35} /> },
-            { name: 'Admin', icon: <Users size={35} /> },
-          ].map((role) => (
+          {roles.map((role) => (
             <div key={role.name} className="bg-white p-8 rounded-2xl shadow-sm">
               <div className="text-green-700 flex justify-center">
                 {role.icon}
               </div>
               <h3 className="text-xl font-bold mt-4">{role.name}</h3>
-              <button className="mt-5 text-green-700 font-semibold">
-                Continue <ArrowRight size={16} className="inline" />
-              </button>
+              <Link
+                to={role.path}
+                className="inline-flex items-center gap-2 mt-5 text-green-700 font-semibold hover:text-green-900"
+              >
+                Continue <ArrowRight size={16} />
+              </Link>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Footer */}
       <footer className="bg-green-950 text-white text-center py-8">
         <h2 className="text-xl font-bold">ShareBite</h2>
         <p className="text-green-100 mt-2">
