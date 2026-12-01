@@ -42,3 +42,24 @@ def test_claim_food_rejects_invalid_quantity():
 def test_quantity_functions_exist():
     assert callable(get_remaining_quantity)
     assert callable(claim_food)
+from services.quantity_service import claim_food
+
+
+def test_claim_food_rejects_nan_quantity():
+    result = claim_food("DON001", "nan", "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_infinite_quantity():
+    result = claim_food("DON001", "inf", "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_missing_donation_id():
+    result = claim_food("", 5, "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_missing_ngo_id():
+    result = claim_food("DON001", 5, "")
+    assert result["success"] is False

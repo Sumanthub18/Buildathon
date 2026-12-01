@@ -1,3 +1,4 @@
+﻿import math
 from config import get_supabase
 
 
@@ -13,6 +14,9 @@ def get_remaining_quantity(donation_id):
         .execute()
     )
 
+    if not result.data:
+        return 0
+
     return result.data.get("remaining_quantity", 0)
 
 
@@ -22,11 +26,19 @@ def claim_food(donation_id, requested_quantity, ngo_id):
     try:
         requested_quantity = float(requested_quantity)
 
-        if requested_quantity <= 0:
+        if not math.isfinite(requested_quantity) or requested_quantity <= 0:
             return {
                 "success": False,
                 "message": "Requested quantity must be greater than zero"
             }
+
+        if not donation_id or not ngo_id:
+            return {
+                "success": False,
+                "message": "Donation ID and NGO ID are required"
+            }
+
+        supabase = get_supabase()
 
         result = (
             supabase.table("donations")
@@ -46,7 +58,13 @@ def claim_food(donation_id, requested_quantity, ngo_id):
 
         remaining = float(donation.get("remaining_quantity", 0))
 
-        if donation.get("status") != "Available" or remaining <= 0:
+        if not math.isfinite(remaining) or remaining <= 0:
+            return {
+                "success": False,
+                "message": "Donation is no longer available"
+            }
+
+        if donation.get("status") != "Available":
             return {
                 "success": False,
                 "message": "Donation is no longer available"
@@ -68,6 +86,12 @@ def claim_food(donation_id, requested_quantity, ngo_id):
             })
             .execute()
         )
+
+        if not request_result.data:
+            return {
+                "success": False,
+                "message": "Food request could not be created"
+            }
 
         return {
             "success": True,
