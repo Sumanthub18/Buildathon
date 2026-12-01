@@ -1,16 +1,13 @@
-
-from flask import Blueprint, request, jsonify
+﻿from flask import Blueprint, request, jsonify
 from config import get_supabase
+from services.delivery_service import complete_delivery
 import secrets
 
 tracking_bp = Blueprint("tracking", __name__)
 
 
 # 1. Generate pickup and delivery OTPs
-@tracking_bp.route(
-    "/api/tracking/<request_id>/generate-otp",
-    methods=["POST"]
-)
+@tracking_bp.route("/api/tracking/<request_id>/generate-otp", methods=["POST"])
 def generate_otp(request_id):
     try:
         supabase = get_supabase()
@@ -29,10 +26,7 @@ def generate_otp(request_id):
         )
 
         if not result.data:
-            return jsonify({
-                "success": False,
-                "message": "Delivery assignment not found"
-            }), 404
+            return jsonify({"success": False, "message": "Delivery assignment not found"}), 404
 
         return jsonify({
             "success": True,
@@ -41,27 +35,18 @@ def generate_otp(request_id):
             "delivery_otp": delivery_otp
         }), 200
 
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    except Exception:
+        return jsonify({"success": False, "message": "Could not generate verification codes"}), 500
 
 
 # 2. Verify pickup OTP
-@tracking_bp.route(
-    "/api/tracking/<request_id>/verify-pickup",
-    methods=["POST"]
-)
+@tracking_bp.route("/api/tracking/<request_id>/verify-pickup", methods=["POST"])
 def verify_pickup(request_id):
     data = request.get_json(silent=True) or {}
     entered_otp = data.get("otp")
 
     if not entered_otp:
-        return jsonify({
-            "success": False,
-            "message": "Pickup OTP is required"
-        }), 400
+        return jsonify({"success": False, "message": "Pickup OTP is required"}), 400
 
     try:
         supabase = get_supabase()
@@ -76,42 +61,33 @@ def verify_pickup(request_id):
 
         assignment = result.data
 
+        if not assignment:
+            return jsonify({"success": False, "message": "Delivery assignment not found"}), 404
+
+        if assignment.get("status") != "Assigned":
+            return jsonify({"success": False, "message": "Pickup cannot be verified in the current status"}), 400
+
         if str(assignment.get("pickup_otp")) != str(entered_otp):
-            return jsonify({
-                "success": False,
-                "message": "Invalid pickup OTP"
-            }), 400
+            return jsonify({"success": False, "message": "Invalid pickup OTP"}), 400
 
         supabase.table("delivery_assignments").update({
             "status": "Picked Up"
         }).eq("request_id", request_id).execute()
 
-        return jsonify({
-            "success": True,
-            "message": "Pickup verified successfully"
-        }), 200
+        return jsonify({"success": True, "message": "Pickup verified successfully"}), 200
 
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    except Exception:
+        return jsonify({"success": False, "message": "Could not verify pickup"}), 500
 
 
 # 3. Verify delivery OTP
-@tracking_bp.route(
-    "/api/tracking/<request_id>/verify-delivery",
-    methods=["POST"]
-)
+@tracking_bp.route("/api/tracking/<request_id>/verify-delivery", methods=["POST"])
 def verify_delivery(request_id):
     data = request.get_json(silent=True) or {}
     entered_otp = data.get("otp")
 
     if not entered_otp:
-        return jsonify({
-            "success": False,
-            "message": "Delivery OTP is required"
-        }), 400
+        return jsonify({"success": False, "message": "Delivery OTP is required"}), 400
 
     try:
         supabase = get_supabase()
@@ -126,40 +102,49 @@ def verify_delivery(request_id):
 
         assignment = result.data
 
+        if not assignment:
+            return jsonify({"success": False, "message": "Delivery assignment not found"}), 404
+
         if assignment.get("status") != "Picked Up":
-            return jsonify({
-                "success": False,
-                "message": "Pickup must be verified first"
-            }), 400
+            return jsonify({"success": False, "message": "Pickup must be verified first"}), 400
 
         if str(assignment.get("delivery_otp")) != str(entered_otp):
+            return jsonify({"success": False, "message": "Invalid delivery OTP"}), 400
+
+        update_result = (
+            supabase.table("delivery_assignments")
+            .update({
+                "status": "Delivered",
+                "delivery_verified": True
+            })
+            .eq("request_id", request_id)
+            .execute()
+        )
+
+        if not update_result.data:
+            return jsonify({"success": False, "message": "Could not update delivery status"}), 500
+
+        completion = complete_delivery(request_id)
+
+        if not completion["success"]:
             return jsonify({
                 "success": False,
-                "message": "Invalid delivery OTP"
-            }), 400
-
-        supabase.table("delivery_assignments").update({
-            "status": "Delivered",
-            "delivery_verified": True
-        }).eq("request_id", request_id).execute()
+                "message": "Delivery verified, but volunteer availability could not be updated"
+            }), 500
 
         return jsonify({
             "success": True,
-            "message": "Delivery verified successfully"
+            "message": "Delivery verified successfully",
+            "status": "Delivered",
+            "volunteer_available": True
         }), 200
 
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    except Exception:
+        return jsonify({"success": False, "message": "Could not verify delivery"}), 500
 
 
 # 4. Get delivery tracking details
-@tracking_bp.route(
-    "/api/tracking/<request_id>",
-    methods=["GET"]
-)
+@tracking_bp.route("/api/tracking/<request_id>", methods=["GET"])
 def get_tracking(request_id):
     try:
         supabase = get_supabase()
@@ -174,6 +159,9 @@ def get_tracking(request_id):
 
         assignment = result.data
 
+        if not assignment:
+            return jsonify({"success": False, "message": "Tracking information not found"}), 404
+
         return jsonify({
             "success": True,
             "tracking": {
@@ -183,33 +171,20 @@ def get_tracking(request_id):
             }
         }), 200
 
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": "Tracking information not found"
-        }), 404
+    except Exception:
+        return jsonify({"success": False, "message": "Tracking information not found"}), 404
 
 
 # 5. Update delivery status
-@tracking_bp.route(
-    "/api/tracking/<request_id>/status",
-    methods=["PATCH"]
-)
+@tracking_bp.route("/api/tracking/<request_id>/status", methods=["PATCH"])
 def update_delivery_status(request_id):
     data = request.get_json(silent=True) or {}
     new_status = data.get("status")
 
-    allowed_statuses = [
-        "Assigned",
-        "Picked Up",
-        "In Transit"
-    ]
+    allowed_statuses = ["Assigned", "In Transit"]
 
     if new_status not in allowed_statuses:
-        return jsonify({
-            "success": False,
-            "message": "Invalid delivery status"
-        }), 400
+        return jsonify({"success": False, "message": "Invalid delivery status"}), 400
 
     try:
         supabase = get_supabase()
@@ -222,10 +197,7 @@ def update_delivery_status(request_id):
         )
 
         if not result.data:
-            return jsonify({
-                "success": False,
-                "message": "Delivery assignment not found"
-            }), 404
+            return jsonify({"success": False, "message": "Delivery assignment not found"}), 404
 
         return jsonify({
             "success": True,
@@ -233,9 +205,5 @@ def update_delivery_status(request_id):
             "status": new_status
         }), 200
 
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
-
+    except Exception:
+        return jsonify({"success": False, "message": "Could not update delivery status"}), 500

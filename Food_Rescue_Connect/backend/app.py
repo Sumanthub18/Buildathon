@@ -1,5 +1,4 @@
-
-from flask import Flask, jsonify
+﻿from flask import Flask, jsonify
 from flask_cors import CORS
 
 from config import get_supabase
@@ -9,20 +8,19 @@ from routes.request_routes import request_bp
 from routes.matching_routes import matching_bp
 from routes.volunteer_routes import volunteer_bp
 from routes.tracking_routes import tracking_bp
-
+from routes.impact_routes import impact_bp
 
 app = Flask(__name__)
 CORS(app)
 
-# Register all API blueprints
 app.register_blueprint(donation_bp)
 app.register_blueprint(request_bp)
 app.register_blueprint(matching_bp)
 app.register_blueprint(volunteer_bp)
 app.register_blueprint(tracking_bp)
+app.register_blueprint(impact_bp)
 
 
-# Home route
 @app.route("/")
 def home():
     return jsonify({
@@ -31,7 +29,6 @@ def home():
     })
 
 
-# Health check
 @app.route("/api/health")
 def health_check():
     return jsonify({
@@ -40,7 +37,6 @@ def health_check():
     })
 
 
-# Database connection check
 @app.route("/api/database-status")
 def database_status():
     try:
@@ -57,8 +53,4 @@ def database_status():
 
 
 if __name__ == "__main__":
-    app.run(
-        host="127.0.0.1",
-        port=5000,
-        debug=True
-    )
+    app.run(host="127.0.0.1", port=5000, debug=True)

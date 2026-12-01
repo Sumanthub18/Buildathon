@@ -1,25 +1,22 @@
-
+﻿import math
 from flask import Blueprint, request, jsonify
 from config import get_supabase
 
 matching_bp = Blueprint("matching", __name__)
 
+VALID_CATEGORIES = ["Vegetarian", "Non-Vegetarian", "Vegan"]
 
-# 1. Find matching food donations for an NGO
+
 @matching_bp.route("/api/matching/donations", methods=["GET"])
 def find_matching_donations():
     ngo_id = request.args.get("ngo_id")
 
     if not ngo_id:
-        return jsonify({
-            "success": False,
-            "message": "ngo_id is required"
-        }), 400
+        return jsonify({"success": False, "message": "ngo_id is required"}), 400
 
     try:
         supabase = get_supabase()
 
-        # Fetch NGO preferences
         ngo_result = (
             supabase.table("profiles")
             .select("*")
@@ -31,7 +28,9 @@ def find_matching_donations():
 
         ngo = ngo_result.data
 
-        # Fetch available donations
+        if not ngo:
+            return jsonify({"success": False, "message": "NGO not found"}), 404
+
         donation_result = (
             supabase.table("donations")
             .select("*")
@@ -40,32 +39,36 @@ def find_matching_donations():
             .execute()
         )
 
-        donations = donation_result.data
-
-        # Read NGO preferences
-        preferred_categories = ngo.get("dietary_preferences", [])
-        ngo_location = ngo.get("location", "")
+        preferred_categories = ngo.get("dietary_preferences") or []
+        ngo_location = (ngo.get("location") or "").strip().lower()
 
         if isinstance(preferred_categories, str):
             preferred_categories = [preferred_categories]
 
+        preferred_categories = [
+            category.strip()
+            for category in preferred_categories
+            if isinstance(category, str)
+        ]
+
         matched_donations = []
 
-        for donation in donations:
+        for donation in donation_result.data or []:
             category = donation.get("food_category")
-            food_location = donation.get("pickup_location", "")
+            food_location = (
+                donation.get("pickup_location") or ""
+            ).strip().lower()
 
-            # Match dietary preferences
             category_match = (
                 not preferred_categories
                 or category in preferred_categories
             )
 
-            # Basic location matching
             location_match = (
                 not ngo_location
-                or ngo_location.lower() in food_location.lower()
-                or food_location.lower() in ngo_location.lower()
+                or not food_location
+                or ngo_location in food_location
+                or food_location in ngo_location
             )
 
             if category_match and location_match:
@@ -77,35 +80,26 @@ def find_matching_donations():
             "donations": matched_donations
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Unable to find matching donations"
         }), 500
 
 
-# 2. Filter donations by food category
 @matching_bp.route("/api/matching/category", methods=["GET"])
 def filter_by_category():
     category = request.args.get("category")
 
-    valid_categories = [
-        "Vegetarian",
-        "Non-Vegetarian",
-        "Vegan"
-    ]
-
-    if category not in valid_categories:
+    if category not in VALID_CATEGORIES:
         return jsonify({
             "success": False,
             "message": "Provide a valid food category"
         }), 400
 
     try:
-        supabase = get_supabase()
-
         result = (
-            supabase.table("donations")
+            get_supabase().table("donations")
             .select("*")
             .eq("food_category", category)
             .eq("status", "Available")
@@ -119,33 +113,30 @@ def filter_by_category():
             "donations": result.data
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Unable to filter donations"
         }), 500
 
 
-# 3. Filter donations by minimum available quantity
 @matching_bp.route("/api/matching/quantity", methods=["GET"])
 def filter_by_quantity():
     try:
         minimum = float(request.args.get("minimum", 1))
 
-        if minimum <= 0:
+        if not math.isfinite(minimum) or minimum <= 0:
             raise ValueError()
 
     except (ValueError, TypeError):
         return jsonify({
             "success": False,
-            "message": "Minimum quantity must be greater than zero"
+            "message": "Minimum quantity must be a finite number greater than zero"
         }), 400
 
     try:
-        supabase = get_supabase()
-
         result = (
-            supabase.table("donations")
+            get_supabase().table("donations")
             .select("*")
             .gte("remaining_quantity", minimum)
             .eq("status", "Available")
@@ -158,8 +149,8 @@ def filter_by_quantity():
             "donations": result.data
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Unable to filter donations"
         }), 500

@@ -1,6 +1,6 @@
-
-from flask import Blueprint, request, jsonify
+﻿from flask import Blueprint, request, jsonify
 from config import get_supabase
+from services.delivery_service import assign_delivery
 
 volunteer_bp = Blueprint("volunteers", __name__)
 
@@ -14,20 +14,26 @@ def register_volunteer():
 
     missing = [
         field for field in required_fields
-        if not data.get(field)
+        if not isinstance(data.get(field), str) or not data[field].strip()
     ]
 
     if missing:
         return jsonify({
             "success": False,
-            "message": "Missing required fields",
+            "message": "Missing or invalid required fields",
             "missing_fields": missing
         }), 400
 
+    if "is_available" in data and not isinstance(data["is_available"], bool):
+        return jsonify({
+            "success": False,
+            "message": "is_available must be true or false"
+        }), 400
+
     volunteer_data = {
-        "id": data["volunteer_id"],
-        "name": data["name"],
-        "phone": data["phone"],
+        "id": data["volunteer_id"].strip(),
+        "name": data["name"].strip(),
+        "phone": data["phone"].strip(),
         "is_available": data.get("is_available", True),
         "vehicle_type": data.get("vehicle_type"),
         "location": data.get("location")
@@ -42,16 +48,22 @@ def register_volunteer():
             .execute()
         )
 
+        if not result.data:
+            return jsonify({
+                "success": False,
+                "message": "Volunteer registration failed"
+            }), 500
+
         return jsonify({
             "success": True,
             "message": "Volunteer registered successfully",
             "volunteer": result.data[0]
         }), 201
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Could not register volunteer"
         }), 500
 
 
@@ -97,10 +109,10 @@ def update_availability(volunteer_id):
             "volunteer": result.data[0]
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Could not update volunteer availability"
         }), 500
 
 
@@ -119,77 +131,49 @@ def get_available_volunteers():
 
         return jsonify({
             "success": True,
-            "volunteers": result.data
+            "total": len(result.data or []),
+            "volunteers": result.data or []
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Could not retrieve available volunteers"
         }), 500
 
 
 # 4. Assign volunteer to a delivery
-@volunteer_bp.route(
-    "/api/volunteers/assign",
-    methods=["POST"]
-)
+@volunteer_bp.route("/api/volunteers/assign", methods=["POST"])
 def assign_volunteer():
     data = request.get_json(silent=True) or {}
 
-    required_fields = ["volunteer_id", "request_id"]
+    volunteer_id = data.get("volunteer_id")
+    request_id = data.get("request_id")
 
-    missing = [
-        field for field in required_fields
-        if not data.get(field)
-    ]
+    if not volunteer_id or not request_id:
+        missing = []
 
-    if missing:
+        if not volunteer_id:
+            missing.append("volunteer_id")
+
+        if not request_id:
+            missing.append("request_id")
+
         return jsonify({
             "success": False,
             "message": "Missing required fields",
             "missing_fields": missing
         }), 400
 
-    try:
-        supabase = get_supabase()
+    result = assign_delivery(
+        volunteer_id=volunteer_id,
+        request_id=request_id
+    )
 
-        volunteer = (
-            supabase.table("volunteers")
-            .select("*")
-            .eq("id", data["volunteer_id"])
-            .eq("is_available", True)
-            .single()
-            .execute()
-        )
+    if not result["success"]:
+        return jsonify(result), 400
 
-        assignment = {
-            "volunteer_id": data["volunteer_id"],
-            "request_id": data["request_id"],
-            "status": "Assigned"
-        }
-
-        result = (
-            supabase.table("delivery_assignments")
-            .insert(assignment)
-            .execute()
-        )
-
-        supabase.table("volunteers").update({
-            "is_available": False
-        }).eq("id", data["volunteer_id"]).execute()
-
-        return jsonify({
-            "success": True,
-            "message": "Volunteer assigned successfully",
-            "assignment": result.data[0]
-        }), 201
-
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "message": str(e)
-        }), 500
+    return jsonify(result), 201
 
 
 # 5. Get volunteer assignments
@@ -210,11 +194,11 @@ def get_volunteer_assignments(volunteer_id):
 
         return jsonify({
             "success": True,
-            "assignments": result.data
+            "assignments": result.data or []
         }), 200
 
-    except Exception as e:
+    except Exception:
         return jsonify({
             "success": False,
-            "message": str(e)
+            "message": "Could not retrieve volunteer assignments"
         }), 500

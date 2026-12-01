@@ -1,9 +1,14 @@
-
-from datetime import datetime, timezone
+﻿from datetime import datetime, timezone
 
 
 def validate_food_safety(food_data):
-    """Check basic food safety information before listing."""
+    """Validate food safety information before a donation is listed."""
+
+    if not isinstance(food_data, dict):
+        return {
+            "valid": False,
+            "errors": ["Food information must be an object"]
+        }
 
     errors = []
 
@@ -16,7 +21,9 @@ def validate_food_safety(food_data):
     ]
 
     for field in required_fields:
-        if not food_data.get(field):
+        value = food_data.get(field)
+
+        if not isinstance(value, str) or not value.strip():
             errors.append(f"{field} is required")
 
     valid_categories = [
@@ -36,6 +43,7 @@ def validate_food_safety(food_data):
             prepared_at = datetime.fromisoformat(
                 preparation.replace("Z", "+00:00")
             )
+
             deadline_at = datetime.fromisoformat(
                 deadline.replace("Z", "+00:00")
             )
@@ -46,21 +54,37 @@ def validate_food_safety(food_data):
             if deadline_at.tzinfo is None:
                 deadline_at = deadline_at.replace(tzinfo=timezone.utc)
 
+            current_time = datetime.now(timezone.utc)
+
+            if prepared_at > current_time:
+                errors.append("Preparation time cannot be in the future")
+
             if deadline_at <= prepared_at:
                 errors.append(
                     "Safe consumption deadline must be after preparation time"
                 )
 
-            if deadline_at <= datetime.now(timezone.utc):
+            if deadline_at <= current_time:
                 errors.append("Food consumption deadline has expired")
 
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, AttributeError):
             errors.append("Invalid date or time format")
+
+    ingredients = food_data.get("ingredients", [])
+    allergens = food_data.get("allergens", [])
+
+    if not isinstance(ingredients, list):
+        errors.append("Ingredients must be a list")
+
+    if not isinstance(allergens, list):
+        errors.append("Allergens must be a list")
 
     checklist = food_data.get("safety_checklist", {})
 
     if not isinstance(checklist, dict):
         errors.append("Safety checklist must be an object")
+    elif any(not isinstance(value, bool) for value in checklist.values()):
+        errors.append("Safety checklist values must be true or false")
 
     return {
         "valid": len(errors) == 0,
@@ -70,6 +94,9 @@ def validate_food_safety(food_data):
 
 def get_food_safety_information(food_data):
     """Return food safety details for display."""
+
+    if not isinstance(food_data, dict):
+        food_data = {}
 
     return {
         "preparation_datetime": food_data.get(
