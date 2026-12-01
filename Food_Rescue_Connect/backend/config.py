@@ -1,14 +1,32 @@
 import os
 from dotenv import load_dotenv
+from supabase import create_client
 
-load_dotenv()
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
+SUPABASE_URL = os.getenv("SUPABASE_URL")
+SUPABASE_KEY = (
+    os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    or os.getenv("SUPABASE_ANON_KEY")
+)
+
+supabase = None
+
+if (
+    SUPABASE_URL
+    and SUPABASE_KEY
+    and SUPABASE_URL.startswith(("https://", "http://"))
+    and not SUPABASE_URL.startswith("https://your_")
+):
+    supabase = create_client(SUPABASE_URL, SUPABASE_KEY)
 
 
-class Config:
-    """Application configuration loaded from environment variables."""
+def get_supabase():
+    if supabase is None:
+        raise RuntimeError(
+            "Supabase is not configured. "
+            "Add valid Supabase credentials to backend/.env"
+        )
 
-    SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-change-in-production")
-    DEBUG = os.getenv("FLASK_DEBUG", "True").lower() in ("true", "1", "yes")
-    PORT = int(os.getenv("PORT", "5000"))
-    CORS_ORIGINS = os.getenv("CORS_ORIGINS", "*")
-    MAX_SAFE_HOURS_PERISHABLE = int(os.getenv("MAX_SAFE_HOURS_PERISHABLE", "4"))
+    return supabase

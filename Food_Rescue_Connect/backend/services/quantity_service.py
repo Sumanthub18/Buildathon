@@ -1,26 +1,85 @@
-class QuantityService:
-    """Converts food quantities across units and computes meal equivalents."""
 
-    UNIT_TO_MEALS = {
-        "meals": 1.0,
-        "portions": 1.0,
-        "kg": 2.5,
-        "lbs": 1.13,
-        "boxes": 5.0,
-    }
+from config import get_supabase
 
-    @classmethod
-    def estimate_meals(cls, quantity: float, unit: str) -> float:
-        """Estimate the number of meals from a given quantity and unit."""
-        factor = cls.UNIT_TO_MEALS.get(unit.lower(), 1.0)
-        return round(float(quantity) * factor, 2)
 
-    @staticmethod
-    def allocate(available: float, requested: float) -> tuple[float, float]:
-        """Allocate up to the requested amount from available stock.
+def get_remaining_quantity(donation_id):
+    """Get the remaining food quantity for a donation."""
 
-        Returns a tuple of (allocated_amount, remaining_available).
-        """
-        allocated = min(float(available), float(requested))
-        remaining = round(float(available) - allocated, 2)
-        return round(allocated, 2), max(remaining, 0.0)
+    supabase = get_supabase()
+
+    result = (
+        supabase.table("donations")
+        .select("total_quantity, claimed_quantity, remaining_quantity")
+        .eq("id", donation_id)
+        .single()
+        .execute()
+    )
+
+    return result.data.get("remaining_quantity", 0)
+
+
+def claim_food(donation_id, requested_quantity, ngo_id):
+    """
+    Request a partial quantity of a food donation.
+
+    IMPORTANT:
+    Final quantity reservation must be atomic in the database.
+    """
+
+    
+
+    try:
+        requested_quantity = float(requested_quantity)
+
+        if requested_quantity <= 0:
+            return {
+                "success": False,
+                "message": "Requested quantity must be greater than zero"
+            }
+
+        result = (
+            supabase.table("donations")
+            .select("*")
+            .eq("id", donation_id)
+            .single()
+            .execute()
+        )
+
+        donation = result.data
+        remaining = float(donation.get("remaining_quantity", 0))
+
+        if donation.get("status") != "Available" or remaining <= 0:
+            return {
+                "success": False,
+                "message": "Donation is no longer available"
+            }
+
+        if requested_quantity > remaining:
+            return {
+                "success": False,
+                "message": f"Only {remaining} units are available"
+            }
+
+        # Create an NGO food request.
+        request_result = (
+            supabase.table("food_requests")
+            .insert({
+                "donation_id": donation_id,
+                "ngo_id": ngo_id,
+                "requested_quantity": requested_quantity,
+                "status": "Pending"
+            })
+            .execute()
+        )
+
+        return {
+            "success": True,
+            "message": "Food request created successfully",
+            "request": request_result.data[0]
+        }
+
+    except Exception as e:
+        return {
+            "success": False,
+            "message": str(e)
+        }

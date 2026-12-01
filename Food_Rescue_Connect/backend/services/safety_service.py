@@ -1,36 +1,93 @@
-from typing import Any
+
+from datetime import datetime, timezone
 
 
-class SafetyService:
-    """Evaluates food safety eligibility for donated items."""
+def validate_food_safety(food_data):
+    """Check basic food safety information before listing."""
 
-    SAFE_TEMPERATURE_MAX_C = 5.0
+    errors = []
 
-    @classmethod
-    def assess_donation(
-        cls,
-        is_perishable: bool,
-        hours_until_expiry: float,
-        temperature_c: float | None = None,
-        properly_sealed: bool = True,
-    ) -> dict[str, Any]:
-        """Return safety assessment and approval status for a food donation."""
-        reasons: list[str] = []
+    required_fields = [
+        "food_name",
+        "food_category",
+        "preparation_datetime",
+        "safe_consumption_deadline",
+        "storage_conditions"
+    ]
 
-        if not properly_sealed:
-            reasons.append("Packaging must be sealed and intact.")
+    for field in required_fields:
+        if not food_data.get(field):
+            errors.append(f"{field} is required")
 
-        if hours_until_expiry <= 0:
-            reasons.append("Food item is past its safe consumption window.")
-        elif is_perishable and hours_until_expiry < 1:
-            reasons.append("Perishable items require at least 1 hour before expiry.")
+    valid_categories = [
+        "Vegetarian",
+        "Non-Vegetarian",
+        "Vegan"
+    ]
 
-        if is_perishable and temperature_c is not None and temperature_c > cls.SAFE_TEMPERATURE_MAX_C:
-            reasons.append(
-                f"Perishable temperature ({temperature_c}°C) exceeds {cls.SAFE_TEMPERATURE_MAX_C}°C limit."
+    if food_data.get("food_category") not in valid_categories:
+        errors.append("Invalid food category")
+
+    preparation = food_data.get("preparation_datetime")
+    deadline = food_data.get("safe_consumption_deadline")
+
+    if preparation and deadline:
+        try:
+            prepared_at = datetime.fromisoformat(
+                preparation.replace("Z", "+00:00")
+            )
+            deadline_at = datetime.fromisoformat(
+                deadline.replace("Z", "+00:00")
             )
 
-        return {
-            "is_safe": len(reasons) == 0,
-            "reasons": reasons,
-        }
+            if prepared_at.tzinfo is None:
+                prepared_at = prepared_at.replace(tzinfo=timezone.utc)
+
+            if deadline_at.tzinfo is None:
+                deadline_at = deadline_at.replace(tzinfo=timezone.utc)
+
+            if deadline_at <= prepared_at:
+                errors.append(
+                    "Safe consumption deadline must be after preparation time"
+                )
+
+            if deadline_at <= datetime.now(timezone.utc):
+                errors.append("Food consumption deadline has expired")
+
+        except (ValueError, TypeError):
+            errors.append("Invalid date or time format")
+
+    checklist = food_data.get("safety_checklist", {})
+
+    if not isinstance(checklist, dict):
+        errors.append("Safety checklist must be an object")
+
+    return {
+        "valid": len(errors) == 0,
+        "errors": errors
+    }
+
+
+def get_food_safety_information(food_data):
+    """Return food safety details for display."""
+
+    return {
+        "preparation_datetime": food_data.get(
+            "preparation_datetime"
+        ),
+        "storage_conditions": food_data.get(
+            "storage_conditions"
+        ),
+        "safe_consumption_deadline": food_data.get(
+            "safe_consumption_deadline"
+        ),
+        "ingredients": food_data.get("ingredients", []),
+        "allergens": food_data.get("allergens", []),
+        "safety_checklist": food_data.get(
+            "safety_checklist", {}
+        ),
+        "safety_notice": (
+            "This information is provided by the donor. "
+            "It does not guarantee that the food is safe to consume."
+        )
+    }

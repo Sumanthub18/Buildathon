@@ -1,32 +1,64 @@
-from typing import Any, Iterable, Tuple, Optional
 
+def validate_required_fields(data, required_fields):
+    """Check whether all required fields are provided."""
 
-def validate_required_fields(
-    payload: dict[str, Any], required_fields: Iterable[str]
-) -> Tuple[bool, Optional[str]]:
-    """Verify that all required fields exist and are non-empty."""
-    if not isinstance(payload, dict):
-        return False, "Request payload must be a JSON object."
-
-    missing = [
-        field
-        for field in required_fields
-        if field not in payload or payload[field] in (None, "")
+    missing_fields = [
+        field for field in required_fields
+        if field not in data or data[field] is None or data[field] == ""
     ]
-    if missing:
-        return False, f"Missing required fields: {', '.join(missing)}"
-    return True, None
+
+    return {
+        "valid": len(missing_fields) == 0,
+        "missing_fields": missing_fields
+    }
 
 
-def validate_positive_number(
-    value: Any, field_name: str = "quantity"
-) -> Tuple[bool, Optional[str]]:
-    """Verify that a value is a positive numeric value."""
+def validate_quantity(quantity):
+    """Check whether a food quantity is valid."""
+
     try:
-        numeric = float(value)
-    except (TypeError, ValueError):
-        return False, f"Field '{field_name}' must be a valid number."
+        value = float(quantity)
 
-    if numeric <= 0:
-        return False, f"Field '{field_name}' must be greater than zero."
-    return True, None
+        if value <= 0:
+            return False
+
+        return True
+
+    except (ValueError, TypeError):
+        return False
+
+
+def validate_food_category(category):
+    """Validate food category."""
+
+    valid_categories = [
+        "Vegetarian",
+        "Non-Vegetarian",
+        "Vegan"
+    ]
+
+    return category in valid_categories
+
+
+def validate_email(email):
+    """Basic email format validation."""
+
+    if not isinstance(email, str) or not email:
+        return False
+
+    return (
+        "@" in email
+        and "." in email.split("@")[-1]
+        and " " not in email
+    )
+
+
+def validate_phone(phone):
+    """Basic phone number validation."""
+
+    if not isinstance(phone, str):
+        return False
+
+    digits = "".join(char for char in phone if char.isdigit())
+
+    return len(digits) == 10

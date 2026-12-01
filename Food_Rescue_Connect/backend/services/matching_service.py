@@ -1,84 +1,90 @@
-from typing import Any
-from utils import generate_id, utc_now_iso
-from .donation_service import DonationService
-from .quantity_service import QuantityService
+
+from config import get_supabase
 
 
-class MatchingService:
-    """Matches available food donations with open recipient requests."""
+def get_matching_donations(ngo_id):
+    """Find food donations matching an NGO's preferences."""
 
-    def __init__(self, donation_service: DonationService) -> None:
-        self._donation_service = donation_service
-        self._matches: dict[str, dict[str, Any]] = {}
+    supabase = get_supabase()
 
-    @staticmethod
-    def _is_compatible(donation: dict[str, Any], request: dict[str, Any]) -> bool:
-        """Check whether a donation satisfies a request's category and availability."""
-        if donation["status"] != "available" or donation["remaining_quantity"] <= 0:
-            return False
-        if request["status"] != "open" or request["remaining_needed"] <= 0:
-            return False
-        req_cat = str(request.get("category", "any")).lower()
-        don_cat = str(donation.get("category", "prepared")).lower()
-        return req_cat in ("any", don_cat)
+    # Get NGO profile
+    ngo_result = (
+        supabase.table("profiles")
+        .select("*")
+        .eq("id", ngo_id)
+        .eq("role", "NGO")
+        .single()
+        .execute()
+    )
 
-    def find_matches(self) -> list[dict[str, Any]]:
-        """Automatically match available donations to open requests."""
-        created_matches: list[dict[str, Any]] = []
-        donations = self._donation_service.list_donations(status="available")
-        requests = self._donation_service.list_requests(status="open")
+    ngo = ngo_result.data
 
-        for req in requests:
-            for don in donations:
-                if not self._is_compatible(don, req):
-                    continue
+    preferred_categories = ngo.get("dietary_preferences", [])
+    ngo_location = ngo.get("location", "")
 
-                allocated, remaining_don = QuantityService.allocate(
-                    don["remaining_quantity"], req["remaining_needed"]
-                )
-                if allocated <= 0:
-                    continue
+    if isinstance(preferred_categories, str):
+        preferred_categories = [preferred_categories]
 
-                don["remaining_quantity"] = remaining_don
-                if remaining_don == 0:
-                    don["status"] = "matched"
+    # Get available donations
+    donation_result = (
+        supabase.table("donations")
+        .select("*")
+        .eq("status", "Available")
+        .gt("remaining_quantity", 0)
+        .execute()
+    )
 
-                req["remaining_needed"] = round(req["remaining_needed"] - allocated, 2)
-                if req["remaining_needed"] <= 0:
-                    req["remaining_needed"] = 0.0
-                    req["status"] = "fulfilled"
+    matches = []
 
-                match_id = generate_id("mat")
-                match_record = {
-                    "id": match_id,
-                    "donation_id": don["id"],
-                    "request_id": req["id"],
-                    "donor_name": don["donor_name"],
-                    "recipient_name": req["recipient_name"],
-                    "food_name": don["food_name"],
-                    "allocated_quantity": allocated,
-                    "unit": don["unit"],
-                    "pickup_location": don["location"],
-                    "dropoff_location": req["location"],
-                    "status": "pending_pickup",
-                    "created_at": utc_now_iso(),
-                }
-                self._matches[match_id] = match_record
-                created_matches.append(match_record)
+    for donation in donation_result.data:
+        category = donation.get("food_category")
+        food_location = donation.get("pickup_location", "")
 
-                if req["status"] == "fulfilled":
-                    break
+        category_match = (
+            not preferred_categories
+            or category in preferred_categories
+        )
 
-        return created_matches
+        location_match = (
+            not ngo_location
+            or ngo_location.lower() in food_location.lower()
+            or food_location.lower() in ngo_location.lower()
+        )
 
-    def list_matches(self) -> list[dict[str, Any]]:
-        """Return all created matches."""
-        return list(self._matches.values())
+        if category_match and location_match:
+            matches.append(donation)
 
-    def get_match(self, match_id: str) -> dict[str, Any] | None:
-        """Retrieve a specific match by ID."""
-        return self._matches.get(match_id)
+    return matches
 
-    def clear(self) -> None:
-        """Reset all matches (useful for tests)."""
-        self._matches.clear()
+
+def filter_donations_by_category(category):
+    """Filter available donations by food category."""
+
+    supabase = get_supabase()
+
+    result = (
+        supabase.table("donations")
+        .select("*")
+        .eq("food_category", category)
+        .eq("status", "Available")
+        .gt("remaining_quantity", 0)
+        .execute()
+    )
+
+    return result.data
+
+
+def filter_donations_by_quantity(minimum_quantity):
+    """Find donations with sufficient remaining quantity."""
+
+    supabase = get_supabase()
+
+    result = (
+        supabase.table("donations")
+        .select("*")
+        .eq("status", "Available")
+        .gte("remaining_quantity", minimum_quantity)
+        .execute()
+    )
+
+    return result.data

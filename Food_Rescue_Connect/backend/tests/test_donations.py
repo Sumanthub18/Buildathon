@@ -1,58 +1,75 @@
-import os
-import sys
-import unittest
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-from app import create_app
-
-
-class TestDonationsAPI(unittest.TestCase):
-    """Tests for donation creation, validation, safety checks, and retrieval."""
-
-    def setUp(self) -> None:
-        self.app = create_app()
-        self.client = self.app.test_client()
-
-    def test_create_safe_donation(self) -> None:
-        response = self.client.post(
-            "/api/donations",
-            json={
-                "donor_name": "Green Bistro",
-                "food_name": "Roasted Veggie Bowls",
-                "quantity": 10,
-                "unit": "meals",
-                "location": "123 Market St",
-                "hours_until_expiry": 4,
-            },
-        )
-        self.assertEqual(response.status_code, 201)
-        data = response.get_json()["donation"]
-        self.assertEqual(data["status"], "available")
-        self.assertTrue(data["safety"]["is_safe"])
-
-    def test_reject_unsafe_donation(self) -> None:
-        response = self.client.post(
-            "/api/donations",
-            json={
-                "donor_name": "Corner Deli",
-                "food_name": "Dairy Salad",
-                "quantity": 5,
-                "location": "45 Oak Ave",
-                "is_perishable": True,
-                "hours_until_expiry": 2,
-                "temperature_c": 12.0,
-            },
-        )
-        self.assertEqual(response.status_code, 422)
-        data = response.get_json()["donation"]
-        self.assertEqual(data["status"], "rejected_safety")
-        self.assertFalse(data["safety"]["is_safe"])
-
-    def test_missing_required_fields(self) -> None:
-        response = self.client.post("/api/donations", json={"donor_name": "Solo"})
-        self.assertEqual(response.status_code, 400)
+from services.donation_service import (
+    create_donation,
+    get_all_donations,
+    get_donation_by_id,
+    update_donation,
+    cancel_donation
+)
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_create_donation(monkeypatch):
+    class MockResult:
+        data = [{"id": "donation-1", "food_name": "Rice"}]
+
+    class MockTable:
+        def insert(self, data):
+            return self
+
+        def execute(self):
+            return MockResult()
+
+    class MockSupabase:
+        def table(self, name):
+            assert name == "donations"
+            return MockTable()
+
+    monkeypatch.setattr(
+        "services.donation_service.get_supabase",
+        lambda: MockSupabase()
+    )
+
+    result = create_donation({
+        "food_name": "Rice"
+    })
+
+    assert result["id"] == "donation-1"
+
+
+def test_get_all_donations(monkeypatch):
+    class MockResult:
+        data = [{"id": "donation-1"}]
+
+    class MockTable:
+        def select(self, fields):
+            return self
+
+        def eq(self, field, value):
+            return self
+
+        def gt(self, field, value):
+            return self
+
+        def execute(self):
+            return MockResult()
+
+    class MockSupabase:
+        def table(self, name):
+            return MockTable()
+
+    monkeypatch.setattr(
+        "services.donation_service.get_supabase",
+        lambda: MockSupabase()
+    )
+
+    result = get_all_donations()
+
+    assert len(result) == 1
+
+
+def test_calculate_donation_functions_exist():
+    assert callable(create_donation)
+    assert callable(get_all_donations)
+    assert callable(get_donation_by_id)
+    assert callable(update_donation)
+    assert callable(cancel_donation)
