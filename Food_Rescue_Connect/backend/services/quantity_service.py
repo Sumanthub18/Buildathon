@@ -1,10 +1,8 @@
-
 from config import get_supabase
 
 
 def get_remaining_quantity(donation_id):
     """Get the remaining food quantity for a donation."""
-
     supabase = get_supabase()
 
     result = (
@@ -19,14 +17,7 @@ def get_remaining_quantity(donation_id):
 
 
 def claim_food(donation_id, requested_quantity, ngo_id):
-    """
-    Request a partial quantity of a food donation.
-
-    IMPORTANT:
-    Final quantity reservation must be atomic in the database.
-    """
-
-    
+    """Create an NGO request after checking available donation quantity."""
 
     try:
         requested_quantity = float(requested_quantity)
@@ -46,6 +37,13 @@ def claim_food(donation_id, requested_quantity, ngo_id):
         )
 
         donation = result.data
+
+        if not donation:
+            return {
+                "success": False,
+                "message": "Donation not found"
+            }
+
         remaining = float(donation.get("remaining_quantity", 0))
 
         if donation.get("status") != "Available" or remaining <= 0:
@@ -60,7 +58,6 @@ def claim_food(donation_id, requested_quantity, ngo_id):
                 "message": f"Only {remaining} units are available"
             }
 
-        # Create an NGO food request.
         request_result = (
             supabase.table("food_requests")
             .insert({
@@ -83,3 +80,4 @@ def claim_food(donation_id, requested_quantity, ngo_id):
             "success": False,
             "message": str(e)
         }
+
