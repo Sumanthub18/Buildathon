@@ -1,105 +1,196 @@
-from typing import Any
-from utils import generate_id, utc_now_iso
-from .matching_service import MatchingService
+﻿from config import get_supabase
+import secrets
 
 
-class DeliveryService:
-    """Coordinates volunteer registration and delivery status tracking."""
+def assign_delivery(volunteer_id, request_id):
+    """Assign an available volunteer to a food delivery."""
 
-    VALID_TRANSITIONS = {
-        "assigned": {"picked_up"},
-        "picked_up": {"in_transit"},
-        "in_transit": {"delivered"},
-        "delivered": set(),
-    }
-
-    def __init__(self, matching_service: MatchingService) -> None:
-        self._matching_service = matching_service
-        self._volunteers: dict[str, dict[str, Any]] = {}
-        self._deliveries: dict[str, dict[str, Any]] = {}
-
-    def register_volunteer(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Register a volunteer available for food rescue pickups."""
-        volunteer_id = generate_id("vol")
-        record = {
-            "id": volunteer_id,
-            "name": payload["name"],
-            "phone": payload["phone"],
-            "vehicle_type": payload.get("vehicle_type", "car"),
-            "area": payload.get("area", "downtown"),
-            "available": True,
-            "created_at": utc_now_iso(),
+    if not volunteer_id or not request_id:
+        return {
+            "success": False,
+            "message": "Volunteer ID and request ID are required"
         }
-        self._volunteers[volunteer_id] = record
-        return record
 
-    def list_volunteers(self) -> list[dict[str, Any]]:
-        """List all registered volunteers."""
-        return list(self._volunteers.values())
+    try:
+        supabase = get_supabase()
 
-    def assign_delivery(self, match_id: str, volunteer_id: str) -> tuple[dict[str, Any] | None, str | None]:
-        """Assign a volunteer to a match and initialize delivery tracking."""
-        match = self._matching_service.get_match(match_id)
-        if not match:
-            return None, f"Match '{match_id}' not found."
+        existing = (
+            supabase.table("delivery_assignments")
+            .select("id")
+            .eq("request_id", request_id)
+            .execute()
+        )
 
-        volunteer = self._volunteers.get(volunteer_id)
+        if existing.data:
+            return {
+                "success": False,
+                "message": "This request already has a delivery assignment"
+            }
+
+        volunteer_result = (
+            supabase.table("volunteers")
+            .select("*")
+            .eq("id", volunteer_id)
+            .eq("is_available", True)
+            .single()
+            .execute()
+        )
+
+        volunteer = volunteer_result.data
+
         if not volunteer:
-            return None, f"Volunteer '{volunteer_id}' not found."
+            return {
+                "success": False,
+                "message": "Volunteer is not available"
+            }
 
-        delivery_id = generate_id("del")
-        timestamp = utc_now_iso()
-        delivery = {
-            "id": delivery_id,
-            "match_id": match_id,
+        pickup_otp = str(secrets.randbelow(900000) + 100000)
+        delivery_otp = str(secrets.randbelow(900000) + 100000)
+
+        assignment_data = {
             "volunteer_id": volunteer_id,
-            "volunteer_name": volunteer["name"],
-            "pickup_location": match["pickup_location"],
-            "dropoff_location": match["dropoff_location"],
-            "status": "assigned",
-            "history": [{"status": "assigned", "timestamp": timestamp}],
-            "updated_at": timestamp,
+            "request_id": request_id,
+            "status": "Assigned",
+            "pickup_otp": pickup_otp,
+            "delivery_otp": delivery_otp,
+            "delivery_verified": False
         }
-        self._deliveries[delivery_id] = delivery
-        match["status"] = "assigned"
-        volunteer["available"] = False
-        return delivery, None
 
-    def update_status(self, delivery_id: str, next_status: str) -> tuple[dict[str, Any] | None, str | None]:
-        """Advance a delivery through its valid lifecycle stages."""
-        delivery = self._deliveries.get(delivery_id)
-        if not delivery:
-            return None, f"Delivery '{delivery_id}' not found."
+        result = (
+            supabase.table("delivery_assignments")
+            .insert(assignment_data)
+            .execute()
+        )
 
-        current = delivery["status"]
-        if next_status not in self.VALID_TRANSITIONS.get(current, set()):
-            return None, f"Invalid transition from '{current}' to '{next_status}'."
+        if not result.data:
+            return {
+                "success": False,
+                "message": "Could not create delivery assignment"
+            }
 
-        timestamp = utc_now_iso()
-        delivery["status"] = next_status
-        delivery["updated_at"] = timestamp
-        delivery["history"].append({"status": next_status, "timestamp": timestamp})
+        supabase.table("volunteers").update({
+            "is_available": False
+        }).eq("id", volunteer_id).execute()
 
-        match = self._matching_service.get_match(delivery["match_id"])
-        if match:
-            match["status"] = next_status
+        return {
+            "success": True,
+            "message": "Volunteer assigned successfully",
+            "assignment": {
+                "request_id": request_id,
+                "volunteer_id": volunteer_id,
+                "status": "Assigned"
+            },
+            "pickup_otp": pickup_otp,
+            "delivery_otp": delivery_otp
+        }
 
-        if next_status == "delivered":
-            volunteer = self._volunteers.get(delivery["volunteer_id"])
-            if volunteer:
-                volunteer["available"] = True
+    except Exception as e:
+        return {
+            "success": False,
+            "message": "Delivery assignment failed"
+        }
 
-        return delivery, None
 
-    def get_delivery(self, delivery_id: str) -> dict[str, Any] | None:
-        """Retrieve tracking details for a delivery."""
-        return self._deliveries.get(delivery_id)
+def update_delivery_status(request_id, new_status):
+    """Update delivery progress without bypassing OTP verification."""
 
-    def list_deliveries(self) -> list[dict[str, Any]]:
-        """List all deliveries."""
-        return list(self._deliveries.values())
+    allowed_statuses = [
+        "Assigned",
+        "In Transit"
+    ]
 
-    def clear(self) -> None:
-        """Reset all volunteers and deliveries (useful for tests)."""
-        self._volunteers.clear()
-        self._deliveries.clear()
+    if not request_id:
+        return {
+            "success": False,
+            "message": "Request ID is required"
+        }
+
+    if new_status not in allowed_statuses:
+        return {
+            "success": False,
+            "message": "Invalid delivery status"
+        }
+
+    try:
+        supabase = get_supabase()
+
+        result = (
+            supabase.table("delivery_assignments")
+            .update({"status": new_status})
+            .eq("request_id", request_id)
+            .execute()
+        )
+
+        if not result.data:
+            return {
+                "success": False,
+                "message": "Delivery assignment not found"
+            }
+
+        return {
+            "success": True,
+            "message": "Delivery status updated",
+            "assignment": result.data[0]
+        }
+
+    except Exception:
+        return {
+            "success": False,
+            "message": "Could not update delivery status"
+        }
+
+
+def complete_delivery(request_id):
+    """Prevent delivery completion without OTP verification."""
+
+    if not request_id:
+        return {
+            "success": False,
+            "message": "Request ID is required"
+        }
+
+    try:
+        supabase = get_supabase()
+
+        result = (
+            supabase.table("delivery_assignments")
+            .select("*")
+            .eq("request_id", request_id)
+            .single()
+            .execute()
+        )
+
+        assignment = result.data
+
+        if not assignment:
+            return {
+                "success": False,
+                "message": "Delivery assignment not found"
+            }
+
+        if assignment.get("status") != "Delivered":
+            return {
+                "success": False,
+                "message": "Delivery OTP verification is required"
+            }
+
+        if assignment.get("delivery_verified") is not True:
+            return {
+                "success": False,
+                "message": "Delivery OTP verification is required"
+            }
+
+        supabase.table("volunteers").update({
+            "is_available": True
+        }).eq("id", assignment["volunteer_id"]).execute()
+
+        return {
+            "success": True,
+            "message": "Delivery completed successfully"
+        }
+
+    except Exception:
+        return {
+            "success": False,
+            "message": "Could not complete delivery"
+        }

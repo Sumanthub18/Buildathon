@@ -1,47 +1,65 @@
-import os
-import sys
-import unittest
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
-from app import create_app
+from services.quantity_service import (
+    get_remaining_quantity,
+    claim_food
+)
 
 
-class TestRequestsAPI(unittest.TestCase):
-    """Tests for recipient food request creation and retrieval."""
+def test_claim_food_rejects_zero_quantity():
+    result = claim_food(
+        "donation-1",
+        0,
+        "ngo-1"
+    )
 
-    def setUp(self) -> None:
-        self.app = create_app()
-        self.client = self.app.test_client()
-
-    def test_create_and_list_request(self) -> None:
-        create_res = self.client.post(
-            "/api/requests",
-            json={
-                "recipient_name": "Hope Shelter",
-                "quantity": 15,
-                "location": "78 Pine St",
-                "urgency": "high",
-            },
-        )
-        self.assertEqual(create_res.status_code, 201)
-        req_id = create_res.get_json()["request"]["id"]
-
-        get_res = self.client.get(f"/api/requests/{req_id}")
-        self.assertEqual(get_res.status_code, 200)
-        self.assertEqual(get_res.get_json()["request"]["recipient_name"], "Hope Shelter")
-
-    def test_invalid_quantity(self) -> None:
-        res = self.client.post(
-            "/api/requests",
-            json={
-                "recipient_name": "Hope Shelter",
-                "quantity": -3,
-                "location": "78 Pine St",
-            },
-        )
-        self.assertEqual(res.status_code, 400)
+    assert result["success"] is False
+    assert "greater than zero" in result["message"]
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_claim_food_rejects_negative_quantity():
+    result = claim_food(
+        "donation-1",
+        -5,
+        "ngo-1"
+    )
+
+    assert result["success"] is False
+    assert result["message"] == (
+        "Requested quantity must be greater than zero"
+    )
+
+
+def test_claim_food_rejects_invalid_quantity():
+    result = claim_food(
+        "donation-1",
+        "invalid",
+        "ngo-1"
+    )
+
+    assert result["success"] is False
+
+
+def test_quantity_functions_exist():
+    assert callable(get_remaining_quantity)
+    assert callable(claim_food)
+from services.quantity_service import claim_food
+
+
+def test_claim_food_rejects_nan_quantity():
+    result = claim_food("DON001", "nan", "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_infinite_quantity():
+    result = claim_food("DON001", "inf", "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_missing_donation_id():
+    result = claim_food("", 5, "NGO001")
+    assert result["success"] is False
+
+
+def test_claim_food_rejects_missing_ngo_id():
+    result = claim_food("DON001", 5, "")
+    assert result["success"] is False
